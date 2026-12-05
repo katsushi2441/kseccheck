@@ -16,6 +16,7 @@
 入口  kseccheck.php          受け付け・保存・結果ページ・カード画像・診断書
 判定  kseccheck_engine.php   外から見える守りの判定（生成AIを使わない）
 試す  scripts/check.php      手元で判定だけを試す: php scripts/check.php https://example.co.jp/
+窓口  kseccheck_mcp.php      AI から保存した結果を読む MCP のブリッジ（手元の PC に置く・読むだけ）
 ```
 
 ## 勝手に変えてはいけないこと

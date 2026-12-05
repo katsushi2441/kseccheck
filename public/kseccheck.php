@@ -40,6 +40,52 @@ function ksc_base_url(): string
     return ($https ? 'https://' : 'http://') . ($_SERVER['HTTP_HOST'] ?? 'localhost') . (string)($_SERVER['SCRIPT_NAME'] ?? '/kseccheck.php');
 }
 
+// --- AI の窓口（MCP・読むだけ・2026-12-05）
+// 手元の kseccheck_mcp.php（stdio の MCP サーバー）から POST ?api=mcp {cmd,args,agent}・ヘッダ X-KSC-Token で呼ぶ。
+// KSC_API_TOKEN（32字以上）が無ければ閉じている（404）。読めるのは保存してある診断の一覧と、1件の結果（直すこと・見えた情報）だけ。
+// 新しく診断する・消す口は無い（診断は相手のサイトにアクセスするので、人が画面から行う）。呼び出しは ksc_data/api_log.jsonl に残す。
+if (!defined('KSC_API_TOKEN')) { define('KSC_API_TOKEN', ''); }
+function ksc_api_mcp(): void
+{
+    $out = function (int $code, $data): void { http_response_code($code); header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
+        echo json_encode($code === 200 ? ['ok' => true, 'result' => $data] : ['ok' => false, 'error' => $data], JSON_UNESCAPED_UNICODE); exit; };
+    if (strlen((string)KSC_API_TOKEN) < 32) { $out(404, 'not found'); }
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') { $out(405, 'POST で呼んでください'); }
+    $sent = (string)($_SERVER['HTTP_X_KSC_TOKEN'] ?? '');
+    if ($sent === '' || !hash_equals((string)KSC_API_TOKEN, $sent)) { usleep(300000); $out(401, 'トークンが違います'); }
+    $raw = (string)file_get_contents('php://input');
+    $in = strlen($raw) <= 20000 ? json_decode($raw, true) : null;
+    if (!is_array($in) || !is_string($in['cmd'] ?? null)) { $out(400, '{"cmd":…,"args":{…}} の JSON で送ってください'); }
+    $cmd = $in['cmd']; $a = is_array($in['args'] ?? null) ? $in['args'] : [];
+    if (!in_array($cmd, ['results', 'result'], true)) { $out(400, '使えるのは results・result です'); }
+    @file_put_contents(ksc_dir() . '/api_log.jsonl', json_encode(['at' => date('c'), 'agent' => mb_substr(preg_replace('/[\x00-\x1F\x7F]/', '', (string)($in['agent'] ?? '')), 0, 60),
+        'cmd' => $cmd, 'token' => substr(preg_replace('/[^0-9a-f]/', '', (string)($a['token'] ?? '')), 0, 20)], JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND | LOCK_EX);
+    if ($cmd === 'results') {
+        $rows = [];
+        foreach (glob(ksc_dir() . '/r-*.json') ?: [] as $f) {
+            $d = json_decode((string)file_get_contents($f), true);
+            if (!is_array($d) || !isset($d['url'])) { continue; }
+            $q = (string)($a['host'] ?? '');
+            if ($q !== '' && stripos((string)$d['url'], $q) === false) { continue; }
+            $rows[] = ['token' => $d['token'] ?? substr(basename($f, '.json'), 2), 'url' => $d['url'], 'checked_at' => date('Y-m-d H:i', (int)$d['checked_at']),
+                'error' => $d['error'] ?: null, 'score' => $d['score']['overall'] ?? null, 'band' => isset($d['score']['overall']) ? ksc_band((int)$d['score']['overall']) : null,
+                'count' => $d['score']['count'] ?? null];
+        }
+        usort($rows, fn($x, $y) => strcmp($y['checked_at'], $x['checked_at']));
+        $out(200, ['results' => array_slice($rows, 0, max(1, min((int)($a['limit'] ?? 30), 200))), 'kept_days' => KSC_KEEP_DAYS]);
+    }
+    $r = ksc_load((string)($a['token'] ?? ''));
+    if (!$r) { $out(404, 'その番号の診断はありません（results の token）。結果は ' . KSC_KEEP_DAYS . ' 日で消えます'); }
+    $sev = ['critical' => '重大', 'warning' => '警告', 'info' => '改善余地'];
+    $out(200, ['url' => $r['url'], 'checked_at' => date('Y-m-d H:i', (int)$r['checked_at']), 'error' => $r['error'] ?: null,
+        'score' => $r['score'] ?? null, 'band' => isset($r['score']['overall']) ? ksc_band((int)$r['score']['overall']) : null,
+        'findings' => array_map(fn($x) => ['severity' => $sev[$x['sev']] ?? $x['sev'], 'category' => ksc_categories()[$x['cat']] ?? $x['cat'], 'title' => $x['title'],
+            'evidence' => $x['evidence'], 'fix' => $x['fix']], $r['findings'] ?? []),
+        'facts' => $r['facts'] ?? null,
+        'note' => '外から見える範囲だけを、ふつうの訪問者と同じ読み方で判定したもの（生成AIは使っていない）。攻撃に近い検査はしていない。']);
+}
+if (($_GET['api'] ?? '') === 'mcp') { ksc_api_mcp(); }
+
 // --- 鍵（任意）
 $locked = KSC_PASSWORD_HASH !== '';
 if ($locked && isset($_POST['password'])) {

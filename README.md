@@ -50,6 +50,19 @@ https と証明書、ブラウザへの守りの指示、サポートの切れ�
 
 [INSTALL.md](INSTALL.md) を読んでください。AIエージェント（Claude Code / Codex）に渡せば設置まで進めます。
 
+## AI に読ませる窓口（MCP）
+
+Claude Code・Claude Desktop・Codex などの AI から、保存してある診断の結果を**読むだけ**で使えます。「この診断で直す順番と作業の手順をまとめて」「お客様に送る説明の文を作って」と頼むと、AI が直すこと・根拠・直し方を読んで書きます。
+
+1. `kseccheck_config.php` に `define('KSC_API_TOKEN', '…');`（`php -r "echo bin2hex(random_bytes(32));"` で作った32字以上の文字列）を書きます。無ければ窓口は閉じています（404）。
+2. 手元の PC に `kseccheck_mcp.php` を置き、AI に登録します。
+
+```bash
+claude mcp add kseccheck -e KSC_URL=https://example.co.jp/check/kseccheck.php -e KSC_TOKEN=（合言葉） -- php /path/to/kseccheck_mcp.php
+```
+
+道具は `sec_results`（診断の一覧）・`sec_result`（1件の結果）の2つです。新しく診断する・消す口はありません（診断は相手のサイトにアクセスするので、人が画面から行います）。呼び出しは `ksc_data/api_log.jsonl` に残ります。
+
 ## ライセンス
 
 MIT License。カード画像の文字は Noto Sans CJK JP の切り出し（SIL OFL 1.1・`public/ksc_assets/OFL.txt`）。
