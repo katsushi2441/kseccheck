@@ -10,7 +10,7 @@ declare(strict_types=1);
  * - ノーマル版の判定（kseccheck_engine.php）には手を入れない。
  */
 
-if (!defined('KSC_PRO_URL')) { define('KSC_PRO_URL', ''); }   // 例: https://exbridge.ddns.net:18394
+if (!defined('KSC_PRO_URL')) { define('KSC_PRO_URL', ''); }   // ご契約時に当社からお知らせする URL
 if (!defined('KSC_PRO_KEY')) { define('KSC_PRO_KEY', ''); }   // 契約ごとの鍵（kscp_…）
 if (!defined('KSC_PRO_DEMO')) { define('KSC_PRO_DEMO', false); } // デモ: 所有の確かめのボタンを出さず、条件の案内と当社サイトの見本だけ出す
 if (!defined('KSC_PRO_CONTACT')) { define('KSC_PRO_CONTACT', 'https://exbridge.jp/ai-it-komon.html'); }
