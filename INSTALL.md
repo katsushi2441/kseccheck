@@ -43,7 +43,7 @@ ksc_data/.htaccess             ← 忘れると診断結果が外から読めま
 
 `kseccheck_config.php.example` をコピーして `kseccheck_config.php` にします。
 
-- **社外から見える場所に置くなら、パスワードを設定してください**（手元で `php scripts/make_password_hash.php 'パスワード'` を実行してハッシュを作り、`KSC_PASSWORD_HASH` に入れる。パスワードを付けずに実行すると使い方が出るだけです）
+- **社外から見える場所に置くなら、パスワードを設定してください**（手元で `php scripts/make_password_hash.php 'パスワード'` を実行してハッシュを作り、`KSC_PASSWORD_HASH` に入れる。パスワードを付けずに実行すると使い方が出るだけです）。ログインは置いたフォルダごとに別で、パスワードを続けて10回間違えると、その接続元からは10分ほど受け付けません
 - `KSC_ALLOW_PRIVATE` は、社内サイトを診断するときだけ true にします。公開する場所では絶対に true にしません
 
 - AI から結果を読む窓口（MCP）を使うなら `KSC_API_TOKEN` に32字以上の合言葉を入れる（README「AI に読ませる窓口」）。使わないなら書かない（閉じたまま）

@@ -29,7 +29,12 @@ require_once __DIR__ . '/kseccheck_pro.php';   // Pro との接続（設定が�
 
 date_default_timezone_set('Asia/Tokyo');
 @set_time_limit(120);
+// ログインの Cookie に守りの属性を付ける（この診断自身が指摘する項目）。置いたフォルダごとに分け、同じホストに2つ置いてもログインを共有しない
+$ksc_https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+session_name('ksc_' . substr(sha1(__DIR__), 0, 10));
+session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => $ksc_https, 'httponly' => true, 'samesite' => 'Lax']);
 session_start();
+define('KSC_SESSION_KEY', 'ksc_ok_' . substr(sha1(__DIR__ . '|' . KSC_PASSWORD_HASH), 0, 16));   // パスワードを変えるとログインし直しになる
 
 function ksc_h($v): string { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 function ksc_self(): string { return basename((string)($_SERVER['SCRIPT_NAME'] ?? 'kseccheck.php')); }
@@ -88,10 +93,21 @@ if (($_GET['api'] ?? '') === 'mcp') { ksc_api_mcp(); }
 
 // --- 鍵（任意）
 $locked = KSC_PASSWORD_HASH !== '';
+$login_error = '';
 if ($locked && isset($_POST['password'])) {
-    if (password_verify((string)$_POST['password'], KSC_PASSWORD_HASH)) { $_SESSION['ksc_ok'] = 1; header('Location: ' . ksc_self()); exit; }
+    // 続けて間違えたら、しばらく受け付けない（1つのIPから10分に10回）
+    $lf = ksc_dir() . '/rate-login-' . substr(sha1('ksc|' . ($_SERVER['REMOTE_ADDR'] ?? '')), 0, 16) . '.json';
+    $lt = is_file($lf) ? (json_decode((string)file_get_contents($lf), true) ?: []) : [];
+    $lt = array_values(array_filter($lt, fn($x) => is_int($x) && $x > time() - 600));
+    if (count($lt) >= 10) {
+        http_response_code(429); $login_error = '続けて間違えたため、しばらく受け付けません。10分ほどおいてからお試しください。';
+    } elseif (password_verify((string)$_POST['password'], KSC_PASSWORD_HASH)) {
+        @unlink($lf); session_regenerate_id(true); $_SESSION[KSC_SESSION_KEY] = 1; header('Location: ' . ksc_self()); exit;
+    } else {
+        $lt[] = time(); file_put_contents($lf, json_encode($lt), LOCK_EX); $login_error = 'パスワードが違います。';
+    }
 }
-$authed = !$locked || !empty($_SESSION['ksc_ok']);
+$authed = !$locked || !empty($_SESSION[KSC_SESSION_KEY]);
 
 // --- 保存
 function ksc_dir(): string { if (!is_dir(KSC_DATA_DIR)) { @mkdir(KSC_DATA_DIR, 0755, true); } return KSC_DATA_DIR; }
@@ -232,7 +248,7 @@ if (isset($_GET['og'])) {
 $pro_vmsg = null;
 if (isset($_GET['r'])) {
     $result = ksc_load((string)$_GET['r']);
-    if ($result) { $share = true; } else { http_response_code(404); $error = 'この診断結果は見つかりませんでした（30日を過ぎた結果は消えます）。もう一度診断してください。'; }
+    if ($result) { $share = true; } else { http_response_code(404); $error = 'この診断結果は見つかりませんでした（' . KSC_KEEP_DAYS . '日を過ぎた結果は消えます）。もう一度診断してください。'; }
     // Pro: 所有の確かめ（結果ページのボタン）。契約が無ければ何も起きない
     if ($result && $authed && isset($_POST['pro_verify']) && ksc_pro_enabled()) {
         $pro_vmsg = ksc_pro_verify((string)parse_url((string)$result['url'], PHP_URL_HOST), $_POST['pro_verify'] === 'check' ? 'check' : 'start');
@@ -403,6 +419,7 @@ footer{margin-top:40px;padding:20px 0;border-top:1px solid var(--line);font-size
 <main class="wrap">
 <?php if (!$authed): ?>
   <h1>ログイン</h1>
+  <?php if ($login_error !== ''): ?><p class="err"><?= ksc_h($login_error) ?></p><?php endif; ?>
   <form class="q" method="post"><input type="password" name="password" placeholder="パスワード" required><button type="submit">開く</button></form>
 <?php else: ?>
   <?php $is_result = $result && empty($result['error']); ?>
