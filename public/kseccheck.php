@@ -236,17 +236,18 @@ $error = '';
 $result = null;
 $share = false;
 if (isset($_GET['og'])) {
+    if (!$authed) { http_response_code(404); header('Cache-Control: no-store'); exit; }   // 合言葉を付けて使うときは、入った人だけに見せる
     $r = ksc_load((string)$_GET['og']);
     if (!$r || !empty($r['error']) || !function_exists('imagettftext')) { http_response_code(404); exit; }
     $png = ksc_dir() . '/og-' . $r['token'] . '.png';
     if (!is_file($png)) { file_put_contents($png, ksc_card_png($r)); }
     header('Content-Type: image/png');
-    header('Cache-Control: public, max-age=86400');
+    header('Cache-Control: ' . ($locked ? 'private, no-store' : 'public, max-age=86400'));
     readfile($png);
     exit;
 }
 $pro_vmsg = null;
-if (isset($_GET['r'])) {
+if (isset($_GET['r']) && $authed) {
     $result = ksc_load((string)$_GET['r']);
     if ($result) { $share = true; } else { http_response_code(404); $error = 'この診断結果は見つかりませんでした（' . KSC_KEEP_DAYS . '日を過ぎた結果は消えます）。もう一度診断してください。'; }
     // Pro: 所有の確かめ（結果ページのボタン）。契約が無ければ何も起きない
@@ -298,7 +299,11 @@ $desc = 'URLを入れるだけで、ホームページの外から見える守�
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<?php if ($share && $result && empty($result['error'])): $sh = ksc_host($result); $s = $result['score'];
+<?php if ($locked && isset($_GET['r'])): /* 合言葉を付けて使うときは、診断したサイトの名前と点を題名・説明・共有の情報に出さない */ ?>
+<title>診断結果｜<?= ksc_h(KSC_TITLE) ?></title>
+<meta name="description" content="<?= ksc_h(KSC_TITLE) ?> の診断結果です。見るにはログインが必要です。">
+<meta name="robots" content="noindex,nofollow">
+<?php elseif ($share && $result && empty($result['error'])): $sh = ksc_host($result); $s = $result['score'];
   $st = $sh . 'のセキュリティ診断結果｜総合' . $s['overall'] . '点';
   $sd = $sh . ' の外から見える守り（https・守りの設定・古い部品・入力欄）を診断した結果です（' . date('Y年n月j日', (int)$result['checked_at']) . '）。あなたのサイトもURLを入れるだけで診断できます。';
   $si = ksc_base_url() . '?og=' . $result['token']; ?>
